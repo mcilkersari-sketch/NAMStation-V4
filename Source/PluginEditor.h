@@ -22,20 +22,19 @@ private:
 
     NAMStationAudioProcessor& processor;
 
-    // Amp / Variation / Preset arrow selectors (< / >) + External .nam Head Loader
+    // Amp & Variation arrow selectors (< / >) + External .nam Head Loader
     juce::TextButton ampPrevBtn { "<" }, ampNextBtn { ">" };
     juce::Label ampNameLbl;
     juce::TextButton varPrevBtn { "<" }, varNextBtn { ">" };
     juce::Label varNameLbl;
-    juce::TextButton presetPrevBtn { "<" }, presetNextBtn { ">" };
-    juce::Label presetNameLbl;
     juce::Label modelStatusLbl;
 
     juce::TextButton loadNamBtn { "Load External .nam" };
     juce::TextButton clearNamBtn { "Clear" };
     juce::Label extNamStatus;
 
-    // Pre-Amp Boost / OD / Distortion Pedal slot (< / >) + Pedal Level slider
+    // Pre-Amp Boost / OD / Distortion Pedal slot (Pedal On toggle + < / > + Pedal Level slider)
+    juce::ToggleButton pedalOnBtn { "Pedal On" };
     juce::TextButton pedalPrevBtn { "<" }, pedalNextBtn { ">" };
     juce::Label pedalNameLbl;
     juce::Slider pedalLvlSlider;
@@ -65,7 +64,7 @@ private:
     juce::Slider dblDelaySlider;
     juce::Label  dblDelayLbl;
 
-    // Built-in IR dropdowns (ComboBox) + External .wav IR loaders
+    // Built-in IR dropdowns (ComboBox) + External .wav Loaders
     juce::ComboBox irBoxL, irBoxR;
     juce::TextButton loadIrLBtn { "Load IR L (.wav)" }, clearIrLBtn { "Clear" };
     juce::TextButton loadIrRBtn { "Load IR R (.wav)" }, clearIrRBtn { "Clear" };
@@ -81,6 +80,7 @@ private:
     using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAtt  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
+    std::unique_ptr<ButtonAtt> pedalOnAtt;
     std::unique_ptr<SliderAtt> inputAtt, ngAtt, pedalLvlAtt, gainAtt, outputAtt, panAtt;
     std::unique_ptr<ButtonAtt> eqOnAtt;
     std::unique_ptr<SliderAtt> eq80Att, eq240Att, eq750Att, eq2200Att, eq6600Att;

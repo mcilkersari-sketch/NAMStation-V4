@@ -8,7 +8,7 @@ NAMStationAudioProcessor::NAMStationAudioProcessor()
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     selectEmbeddedModel (ampIndex, varIndex);
-    // Start with Mesa 4x12 OS - SM57 on L so first sound in Reaper is immediately cab-shaped
+    // Start with Mesa 4x12 OS - SM57 on L and R Off (now routes 100% IR L with ZERO raw DI bleed!)
     selectEmbeddedIrLeft (1);
     selectEmbeddedIrRight (0);
 }
@@ -17,44 +17,45 @@ juce::AudioProcessorValueTreeState::ParameterLayout NAMStationAudioProcessor::cr
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> p;
 
-    // Core signal chain
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("input",    "Input (dB)",      juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("ng",       "Noise Gate",      juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("pedalLvl", "Pedal Level (dB)",juce::NormalisableRange<float> (-18.0f, 18.0f, 0.1f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("gain",     "Pre-Gain (dB)",   juce::NormalisableRange<float> (-12.0f, 18.0f, 0.1f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("output",   "Output (dB)",     juce::NormalisableRange<float> (-24.0f, 12.0f, 0.5f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("pan",      "Output Pan",      juce::NormalisableRange<float> (-100.0f, 100.0f, 1.0f), 0.0f));
+    // Core signal chain (NG defaults to 0.0 = completely OFF!)
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("input",    "Input (dB)",       juce::NormalisableRange<float> (-18.0f, 24.0f, 0.1f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("ng",       "Noise Gate",       juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterBool>  ("pedalOn",  "Pedal On",         false));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("pedalLvl", "Pedal Level (dB)", juce::NormalisableRange<float> (-24.0f, 24.0f, 0.1f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("gain",     "Pre-Gain (dB)",    juce::NormalisableRange<float> (-12.0f, 24.0f, 0.1f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("output",   "Output (dB)",      juce::NormalisableRange<float> (-24.0f, 24.0f, 0.5f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("pan",      "Output Pan",       juce::NormalisableRange<float> (-100.0f, 100.0f, 1.0f), 0.0f));
 
     // 5-Band Mesa Mark Graphic EQ
-    p.push_back (std::make_unique<juce::AudioParameterBool>  ("eqOn",     "EQ On",           true));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq80",     "EQ 80 Hz",        juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq240",    "EQ 240 Hz",       juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq750",    "EQ 750 Hz",       juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq2200",   "EQ 2.2 kHz",      juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq6600",   "EQ 6.6 kHz",      juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterBool>  ("eqOn",     "EQ On",            true));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq80",     "EQ 80 Hz",         juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq240",    "EQ 240 Hz",        juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq750",    "EQ 750 Hz",        juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq2200",   "EQ 2.2 kHz",       juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("eq6600",   "EQ 6.6 kHz",       juce::NormalisableRange<float> (-12.0f, 12.0f, 0.5f), 0.0f));
 
     // Stereo / Doubler
-    p.push_back (std::make_unique<juce::AudioParameterChoice>("stereo",   "Output Mode",     juce::StringArray { "Mono", "Stereo" }, 0));
-    p.push_back (std::make_unique<juce::AudioParameterBool>  ("doubler",  "Doubler",         false));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("dblDelay", "Doubler ms",      juce::NormalisableRange<float> (8.0f, 32.0f, 1.0f), 18.0f));
+    p.push_back (std::make_unique<juce::AudioParameterChoice>("stereo",   "Output Mode",      juce::StringArray { "Mono", "Stereo" }, 0));
+    p.push_back (std::make_unique<juce::AudioParameterBool>  ("doubler",  "Doubler",          false));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("dblDelay", "Doubler ms",       juce::NormalisableRange<float> (8.0f, 32.0f, 1.0f), 18.0f));
 
     // IR controls
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irVolL",   "IR Vol L (%)",    juce::NormalisableRange<float> (0.0f, 150.0f, 1.0f), 100.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irVolR",   "IR Vol R (%)",    juce::NormalisableRange<float> (0.0f, 150.0f, 1.0f), 100.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irMix",    "IR L-R Mix (%)",  juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 50.0f));
-    p.push_back (std::make_unique<juce::AudioParameterBool>  ("irPhaseR", "IR R Phase Flip", false));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irDelayR", "IR R Delay (ms)", juce::NormalisableRange<float> (0.0f, 5.0f, 0.05f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irVolL",   "IR Vol L (%)",     juce::NormalisableRange<float> (0.0f, 150.0f, 1.0f), 100.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irVolR",   "IR Vol R (%)",     juce::NormalisableRange<float> (0.0f, 150.0f, 1.0f), 100.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irMix",    "IR L-R Mix (%)",   juce::NormalisableRange<float> (0.0f, 100.0f, 1.0f), 50.0f));
+    p.push_back (std::make_unique<juce::AudioParameterBool>  ("irPhaseR", "IR R Phase Flip",  false));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("irDelayR", "IR R Delay (ms)",  juce::NormalisableRange<float> (0.0f, 5.0f, 0.05f), 0.0f));
 
     // Simple Post-Cab EQ (HPF + LPF + 2 Parametric Bell Bands)
-    p.push_back (std::make_unique<juce::AudioParameterBool>  ("postEqOn", "Post-EQ On",      true));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("hpfFreq",  "Post HPF (Hz)",   juce::NormalisableRange<float> (40.0f, 160.0f, 1.0f), 75.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("lpfFreq",  "Post LPF (Hz)",   juce::NormalisableRange<float> (4500.0f, 12000.0f, 50.0f), 10500.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b1Freq",   "Bell 1 Freq",     juce::NormalisableRange<float> (120.0f, 2000.0f, 5.0f, 0.45f), 350.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b1Gain",   "Bell 1 Gain",     juce::NormalisableRange<float> (-12.0f, 12.0f, 0.25f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b1Q",      "Bell 1 Q",        juce::NormalisableRange<float> (0.5f, 8.0f, 0.1f, 0.5f), 1.4f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b2Freq",   "Bell 2 Freq",     juce::NormalisableRange<float> (1200.0f, 8000.0f, 10.0f, 0.5f), 4000.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b2Gain",   "Bell 2 Gain",     juce::NormalisableRange<float> (-12.0f, 12.0f, 0.25f), 0.0f));
-    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b2Q",      "Bell 2 Q",        juce::NormalisableRange<float> (0.5f, 8.0f, 0.1f, 0.5f), 2.0f));
+    p.push_back (std::make_unique<juce::AudioParameterBool>  ("postEqOn", "Post-EQ On",       true));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("hpfFreq",  "Post HPF (Hz)",    juce::NormalisableRange<float> (40.0f, 160.0f, 1.0f), 75.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("lpfFreq",  "Post LPF (Hz)",    juce::NormalisableRange<float> (4500.0f, 12000.0f, 50.0f), 10500.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b1Freq",   "Bell 1 Freq",      juce::NormalisableRange<float> (120.0f, 2000.0f, 5.0f, 0.45f), 350.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b1Gain",   "Bell 1 Gain",      juce::NormalisableRange<float> (-12.0f, 12.0f, 0.25f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b1Q",      "Bell 1 Q",         juce::NormalisableRange<float> (0.5f, 8.0f, 0.1f, 0.5f), 1.4f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b2Freq",   "Bell 2 Freq",      juce::NormalisableRange<float> (1200.0f, 8000.0f, 10.0f, 0.5f), 4000.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b2Gain",   "Bell 2 Gain",      juce::NormalisableRange<float> (-12.0f, 12.0f, 0.25f), 0.0f));
+    p.push_back (std::make_unique<juce::AudioParameterFloat> ("b2Q",      "Bell 2 Q",         juce::NormalisableRange<float> (0.5f, 8.0f, 0.1f, 0.5f), 2.0f));
 
     return { p.begin(), p.end() };
 }
@@ -65,7 +66,10 @@ bool NAMStationAudioProcessor::isBusesLayoutSupported (const BusesLayout& layout
     return (outSet == juce::AudioChannelSet::mono() || outSet == juce::AudioChannelSet::stereo());
 }
 
-float NAMStationAudioProcessor::computeLoudnessMakeupLin (const juce::String& jsonText) noexcept
+float NAMStationAudioProcessor::computeLoudnessMakeupLin (const juce::String& jsonText,
+                                                          double targetDb,
+                                                          double minDb,
+                                                          double maxDb) noexcept
 {
     try
     {
@@ -78,8 +82,7 @@ float NAMStationAudioProcessor::computeLoudnessMakeupLin (const juce::String& js
                 if (meta->hasProperty ("loudness"))
                 {
                     const double loudDb = static_cast<double> (meta->getProperty ("loudness"));
-                    // Tone3000 / official NAM loudness normalization (~ -18 dB target)
-                    const double deltaDb = juce::jlimit (-18.0, 28.0, -18.0 - loudDb);
+                    const double deltaDb = juce::jlimit (minDb, maxDb, targetDb - loudDb);
                     return static_cast<float> (std::pow (10.0, deltaDb / 20.0));
                 }
             }
@@ -89,7 +92,11 @@ float NAMStationAudioProcessor::computeLoudnessMakeupLin (const juce::String& js
     return 1.0f;
 }
 
-std::unique_ptr<nam::DSP> NAMStationAudioProcessor::loadNamFromFile (const juce::File& file, float& outMakeupLin)
+std::unique_ptr<nam::DSP> NAMStationAudioProcessor::loadNamFromFile (const juce::File& file,
+                                                                     float& outMakeupLin,
+                                                                     double targetDb,
+                                                                     double minDb,
+                                                                     double maxDb)
 {
     outMakeupLin = 1.0f;
     try
@@ -100,7 +107,7 @@ std::unique_ptr<nam::DSP> NAMStationAudioProcessor::loadNamFromFile (const juce:
             return nullptr;
         }
 
-        outMakeupLin = computeLoudnessMakeupLin (file.loadFileAsString());
+        outMakeupLin = computeLoudnessMakeupLin (file.loadFileAsString(), targetDb, minDb, maxDb);
 
        #if JUCE_WINDOWS
         const std::filesystem::path namPath (file.getFullPathName().toWideCharPointer());
@@ -132,8 +139,11 @@ std::unique_ptr<nam::DSP> NAMStationAudioProcessor::loadNamFromFile (const juce:
 }
 
 std::unique_ptr<nam::DSP> NAMStationAudioProcessor::loadEmbeddedBytes (const char* data, int size,
-                                                                        const juce::String& cacheName,
-                                                                        float& outMakeupLin)
+                                                                       const juce::String& cacheName,
+                                                                       float& outMakeupLin,
+                                                                       double targetDb,
+                                                                       double minDb,
+                                                                       double maxDb)
 {
     outMakeupLin = 1.0f;
     try
@@ -149,7 +159,7 @@ std::unique_ptr<nam::DSP> NAMStationAudioProcessor::loadEmbeddedBytes (const cha
             return nullptr;
         }
 
-        return loadNamFromFile (tempFile, outMakeupLin);
+        return loadNamFromFile (tempFile, outMakeupLin, targetDb, minDb, maxDb);
     }
     catch (const std::exception& e)
     {
@@ -178,35 +188,34 @@ void NAMStationAudioProcessor::selectEmbeddedModel (int newAmpIndex, int newVarI
 
     const auto& entry = vars[static_cast<size_t> (varIndex)];
     float makeup = 1.0f;
-    auto loaded = loadEmbeddedBytes (entry.data, entry.size, "active_head.nam", makeup);
+    // Target -12 dB for healthy, loud output levels in Reaper
+    auto loaded = loadEmbeddedBytes (entry.data, entry.size, "active_head.nam", makeup, -12.0, -12.0, 28.0);
 
     std::lock_guard<std::mutex> lock (modelMutex);
     activeModel = std::move (loaded);
     modelMakeupLin = makeup;
     usingExternalNam.store (false);
     if (activeModel != nullptr)
-        statusText = juce::String (entry.label) + "  (Auto-Norm OK)";
+        statusText = juce::String (entry.label) + "  (Auto-Norm -12 dB OK)";
 }
 
 void NAMStationAudioProcessor::selectPedal (int newPedalIndex)
 {
     const auto& pedals = getAllPedalEntries();
-    const int totalChoices = static_cast<int> (pedals.size()) + 1; // 0 = Bypass, 1..N = pedals
-    pedalIndex = ((newPedalIndex % totalChoices) + totalChoices) % totalChoices;
+    const int numPedals = static_cast<int> (pedals.size());
+    if (numPedals <= 0) return;
 
-    if (pedalIndex == 0)
-    {
-        std::lock_guard<std::mutex> lock (pedalMutex);
-        activePedal.reset();
-        return;
-    }
+    pedalIndex = ((newPedalIndex % numPedals) + numPedals) % numPedals;
+    const auto& entry = pedals[static_cast<size_t> (pedalIndex)];
 
-    const auto& entry = pedals[static_cast<size_t> (pedalIndex - 1)];
-    float unusedMakeup = 1.0f; // Boost pedals run at natural unity gain (no Auto-Norm squash)
-    auto loaded = loadEmbeddedBytes (entry.data, entry.size, "active_pedal.nam", unusedMakeup);
+    float makeup = 1.0f;
+    // Gentle capped Auto-Norm (-18 dB target, +/-10 dB cap) stops SD-1 (-3.3 dB) from clipping the amp head
+    // while keeping Fortin 33 (-23.4 dB) punchy.
+    auto loaded = loadEmbeddedBytes (entry.data, entry.size, "active_pedal.nam", makeup, -18.0, -10.0, 10.0);
 
     std::lock_guard<std::mutex> lock (pedalMutex);
     activePedal = std::move (loaded);
+    pedalMakeupLin = makeup;
 }
 
 void NAMStationAudioProcessor::stepPedal (int delta)
@@ -221,185 +230,14 @@ int NAMStationAudioProcessor::getPedalCount() const
 
 juce::String NAMStationAudioProcessor::getCurrentPedalName() const
 {
-    if (pedalIndex <= 0)
-        return "Off (Bypass)";
     const auto& pedals = getAllPedalEntries();
-    if (pedalIndex - 1 < static_cast<int> (pedals.size()))
-        return pedals[static_cast<size_t> (pedalIndex - 1)].label;
-    return "Off (Bypass)";
-}
-
-// Per-amp Thrash presets: { name, varIndex, pedalIndex, pedalLvlDb, gainDb, ng, eq80, eq240, eq750, eq2200, eq6600, eqOn }
-std::vector<AmpPreset> NAMStationAudioProcessor::getPresetsForAmp (int ampIdx)
-{
-    switch (ampIdx)
-    {
-        case 0: // Mesa Boogie Mark IIC+ (1 var)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Metallica - Master of Puppets",     0,  0, 0.0f,  3.5f, 52.0f,  4.5f, -2.5f, -8.5f,  3.0f,  4.0f, true },
-                { "Metallica - ...And Justice for All",0,  0, 0.0f,  4.0f, 55.0f,  5.0f, -3.0f,-10.0f,  4.0f,  5.0f, true },
-                { "Megadeth - Rust in Peace",          0,  1, 2.0f,  2.5f, 52.0f,  2.5f, -2.0f, -4.0f,  4.5f,  4.0f, true },
-                { "Testament - The New Order",         0,  2, 2.0f,  3.0f, 50.0f,  3.5f, -2.0f, -5.5f,  3.5f,  4.0f, true },
-            };
-        case 1: // Mesa Boogie Mark IV (6 vars)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Metallica - Black Album Chug",      1,  0, 0.0f,  2.5f, 50.0f,  4.0f, -2.0f, -6.5f,  3.0f,  3.5f, true },
-                { "Testament - Mudkiller Rhythm",      2,  1, 1.5f,  2.0f, 54.0f,  3.5f, -2.5f, -6.0f,  3.5f,  4.0f, true },
-                { "Megadeth - Triode Lead",            4,  2, 2.0f,  3.0f, 48.0f,  2.0f, -1.5f, -3.5f,  4.5f,  4.0f, true },
-                { "Slayer - Pentode Crunch",           5,  9, 2.5f,  3.0f, 52.0f,  2.5f, -2.0f, -4.5f,  3.5f,  4.5f, true },
-            };
-        case 2: // Mesa Dual Rectifier Orange (2 vars: 0=Rev2, 1=Rev3)
-            return {
-                { "Flat / Default",                    1,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Testament - Low / Demonic (TS9)",   0,  2, 2.5f,  2.0f, 56.0f,  4.0f, -3.0f, -5.5f,  3.0f,  4.0f, true },
-                { "Testament - The Gathering",         1,  1, 3.0f,  2.5f, 58.0f,  4.5f, -3.5f, -6.5f,  3.5f,  4.5f, true },
-                { "Metallica - Modern Tight Chug",     1,  3, 1.5f,  1.5f, 55.0f,  3.5f, -2.0f, -4.5f,  2.5f,  3.5f, true },
-                { "Slayer - God Hates Us All",         1,  9, 2.5f,  2.0f, 56.0f,  3.0f, -2.5f, -5.0f,  3.5f,  4.5f, true },
-            };
-        case 3: // Peavey 5150 Block Letter (5 vars)
-            return {
-                { "Flat / Default",                    3,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Modern Thrash Rhythm (TS808)",      3,  1, 2.0f,  1.0f, 56.0f,  3.5f, -2.5f, -5.0f,  3.5f,  4.0f, true },
-                { "Testament - Tight Crunch (SD-1)",   1, 10, 2.5f,  2.5f, 54.0f,  3.0f, -2.0f, -4.5f,  3.5f,  3.5f, true },
-                { "Slayer - Razor Bite (Fortin 33)",   4,  3, 1.0f,  1.0f, 58.0f,  2.5f, -2.5f, -4.0f,  4.0f,  4.5f, true },
-            };
-        case 4: // Peavey 6505 (5 vars)
-            return {
-                { "Flat / Default",                    2,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Tight 6505 Chug (TS808)",           2,  1, 2.0f,  1.5f, 55.0f,  3.5f, -2.5f, -5.0f,  3.5f,  4.0f, true },
-                { "Megadeth - Crisp Lead (SD-1)",      4, 10, 2.0f,  2.0f, 50.0f,  2.0f, -2.0f, -3.5f,  4.5f,  4.0f, true },
-                { "Swedish Chainsaw (HM-2)",           1, 26, 0.0f,  1.0f, 58.0f,  4.0f, -1.5f,  2.0f,  3.0f,  4.5f, true },
-            };
-        case 5: // Marshall JCM800 2203X (1 var)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Slayer - Reign in Blood (SD-1)",    0, 10, 3.0f,  5.5f, 54.0f,  2.0f, -2.5f, -4.5f,  3.5f,  4.5f, true },
-                { "Slayer - South of Heaven (TS9)",    0,  2, 2.5f,  4.5f, 50.0f,  3.0f, -1.5f, -3.5f,  2.5f,  3.5f, true },
-                { "Metallica - Kill 'Em All",          0,  2, 2.0f,  4.5f, 44.0f,  1.5f, -1.0f, -2.0f,  3.5f,  4.0f, true },
-                { "Testament - The Legacy",            0,  9, 2.5f,  5.0f, 52.0f,  2.5f, -2.0f, -3.5f,  4.0f,  4.0f, true },
-                { "Megadeth - Killing Is My Business", 0, 10, 2.5f,  4.5f, 48.0f,  1.5f, -2.0f, -3.0f,  4.5f,  4.5f, true },
-            };
-        case 6: // Soldano SLO-100 (1 var)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Testament - Practice What You Preach",0,1, 2.0f,  2.5f, 50.0f,  3.0f, -2.0f, -4.5f,  3.5f,  3.5f, true },
-                { "Megadeth - Countdown Lead",         0,  2, 2.0f,  3.0f, 48.0f,  2.0f, -2.0f, -2.5f,  4.5f,  3.5f, true },
-                { "Metallica - Black Album Lead",      0,  0, 0.0f,  2.5f, 44.0f,  3.5f, -1.5f, -4.0f,  3.0f,  3.0f, true },
-            };
-        case 7: // ENGL Fireball 100 (10 vars: 0..9)
-            return {
-                { "Flat / Default",                    5,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Surgical Thrash (TS808)",           5,  1, 2.0f,  1.5f, 56.0f,  3.5f, -2.5f, -5.0f,  3.5f,  4.0f, true },
-                { "Ultra Tight Palm-Mute (Grind @6)",  6,  5, 1.5f,  1.0f, 58.0f,  3.0f, -3.0f, -5.5f,  4.0f,  4.5f, true },
-            };
-        case 8: // Diezel VH4 / CH4 (6 vars)
-            return {
-                { "Flat / Default",                    4,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Heavy Diezel Rhythm (TS808)",       4,  1, 2.0f,  1.5f, 54.0f,  3.5f, -2.5f, -5.0f,  3.0f,  4.0f, true },
-                { "Metallica - Modern CH4",            5,  1, 1.5f,  1.0f, 54.0f,  4.0f, -2.5f, -6.5f,  3.5f,  4.0f, true },
-            };
-        case 9: // Bogner Uberschall (9 vars)
-            return {
-                { "Flat / Default",                    4,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Thick Doom-Thrash Chug",            5,  1, 2.0f,  1.5f, 54.0f,  3.0f, -3.0f, -5.0f,  3.5f,  4.0f, true },
-                { "Razor Uber (Fortin 33)",            7,  3, 1.0f,  1.0f, 58.0f,  2.5f, -2.5f, -4.0f,  4.0f,  4.5f, true },
-            };
-        case 10: // Bogner Ecstasy XTC (5 vars)
-            return {
-                { "Flat / Default",                    4,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Red Modern Higain (TS808)",         4,  1, 2.0f,  1.5f, 54.0f,  3.0f, -2.0f, -4.5f,  3.5f,  4.0f, true },
-                { "Blue Classic Thrash (SD-1)",        0, 10, 2.5f,  3.5f, 50.0f,  2.5f, -1.5f, -3.5f,  4.0f,  3.5f, true },
-            };
-        case 11: // Fortin Cali 50 (1 var)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Fortin Cali Tight Metal (33)",      0,  3, 1.0f,  1.0f, 58.0f,  2.5f, -2.5f, -4.5f,  3.5f,  4.5f, true },
-                { "Slayer Modded Marshall",            0,  2, 2.0f,  1.5f, 55.0f,  2.0f, -2.0f, -4.0f,  4.0f,  4.5f, true },
-            };
-        case 12: // Fortin Evil Pumpkin (12 vars)
-            return {
-                { "Flat / Default",                    2,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Tight Chugs (Grind @6)",            8,  5, 1.5f,  1.0f, 58.0f,  3.0f, -2.5f, -5.0f,  3.5f,  4.0f, true },
-                { "Thrash Leads (TS808)",              4,  1, 2.0f,  1.5f, 52.0f,  2.0f, -1.5f, -3.0f,  4.0f,  4.0f, true },
-            };
-        case 13: // Yerasov Meshuggah (1 var)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Djent / Low-Tuned Tight (33)",      0,  3, 1.5f,  1.0f, 60.0f,  2.5f, -3.0f, -4.0f,  4.5f,  4.5f, true },
-            };
-        case 14: // Roland JC-120 (Clean, 3 vars: 0=BRIGHT, 1=CLEAN, 2=WARM)
-            return {
-                { "Flat / Default",                    1,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Metallica - Fade to Black Intro",   0,  0, 0.0f,  0.0f,  0.0f,  1.0f, -1.0f, -1.5f,  2.0f,  3.5f, true },
-                { "Metallica - One / Sanitarium",      1,  0, 0.0f,  0.0f,  0.0f,  1.5f, -0.5f, -2.0f,  1.5f,  3.0f, true },
-                { "Metallica - Nothing Else Matters",  2,  0, 0.0f,  0.0f,  0.0f,  2.0f,  0.5f, -1.0f,  0.5f,  1.5f, true },
-            };
-        case 15: // Fender Twin Reverb (Clean, 4 vars)
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Sparkling Thrash Clean Intro",      2,  0, 0.0f,  0.0f,  0.0f,  1.0f, -1.0f, -1.5f,  2.0f,  3.0f, true },
-                { "Warm Clean Arpeggio",               3,  0, 0.0f,  0.0f,  0.0f,  1.5f,  0.0f, -1.0f,  1.0f,  2.0f, true },
-            };
-        case 16: // VOX AC30 V2 (Clean, 1 var)
-        default:
-            return {
-                { "Flat / Default",                    0,  0, 0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f,  0.0f, true },
-                { "Chimey Clean / Edge",               0,  0, 0.0f,  0.0f,  0.0f,  1.0f, -0.5f, -1.0f,  2.0f,  2.5f, true },
-            };
-    }
-}
-
-void NAMStationAudioProcessor::applyPreset (int newPresetIndex)
-{
-    const auto presets = getPresetsForAmp (ampIndex);
-    if (presets.empty()) return;
-
-    const int n = static_cast<int> (presets.size());
-    presetIndex = ((newPresetIndex % n) + n) % n;
-    const auto& pr = presets[static_cast<size_t> (presetIndex)];
-
-    selectEmbeddedModel (ampIndex, pr.varIndex);
-    selectPedal (pr.pedalIndex);
-
-    auto setParam = [this] (const char* id, float val)
-    {
-        if (auto* param = apvts.getParameter (id))
-            param->setValueNotifyingHost (param->convertTo0to1 (val));
-    };
-    setParam ("pedalLvl", pr.pedalLvlDb);
-    setParam ("gain",     pr.gainDb);
-    setParam ("ng",       pr.ng);
-    setParam ("eqOn",     pr.eqOn ? 1.0f : 0.0f);
-    setParam ("eq80",     pr.eq80);
-    setParam ("eq240",    pr.eq240);
-    setParam ("eq750",    pr.eq750);
-    setParam ("eq2200",   pr.eq2200);
-    setParam ("eq6600",   pr.eq6600);
-}
-
-void NAMStationAudioProcessor::stepPreset (int delta)
-{
-    applyPreset (presetIndex + delta);
-}
-
-int NAMStationAudioProcessor::getPresetCount() const
-{
-    return static_cast<int> (getPresetsForAmp (ampIndex).size());
-}
-
-juce::String NAMStationAudioProcessor::getCurrentPresetName() const
-{
-    const auto presets = getPresetsForAmp (ampIndex);
-    if (presetIndex >= 0 && presetIndex < static_cast<int> (presets.size()))
-        return presets[static_cast<size_t> (presetIndex)].name;
-    return "Flat / Default";
+    if (pedalIndex >= 0 && pedalIndex < static_cast<int> (pedals.size()))
+        return pedals[static_cast<size_t> (pedalIndex)].label;
+    return {};
 }
 
 void NAMStationAudioProcessor::stepAmp (int delta)
 {
-    presetIndex = 0;
     selectEmbeddedModel (ampIndex + delta, 0);
 }
 
@@ -411,7 +249,7 @@ void NAMStationAudioProcessor::stepVariation (int delta)
 void NAMStationAudioProcessor::loadExternalNam (const juce::File& file)
 {
     float makeup = 1.0f;
-    auto loaded = loadNamFromFile (file, makeup);
+    auto loaded = loadNamFromFile (file, makeup, -12.0, -12.0, 28.0);
 
     std::lock_guard<std::mutex> lock (modelMutex);
     if (loaded != nullptr)
@@ -421,7 +259,7 @@ void NAMStationAudioProcessor::loadExternalNam (const juce::File& file)
         externalNamPath = file.getFullPathName();
         externalNamName = file.getFileName();
         usingExternalNam.store (true);
-        statusText = "EXT: " + externalNamName + "  (Auto-Norm OK)";
+        statusText = "EXT: " + externalNamName + "  (Auto-Norm -12 dB OK)";
     }
 }
 
@@ -472,6 +310,8 @@ void NAMStationAudioProcessor::prepareToPlay (double sampleRate, int samplesPerB
     }
     {
         std::lock_guard<std::mutex> lock (pedalMutex);
+        if (activePedal == nullptr)
+            selectPedal (pedalIndex);
         if (activePedal != nullptr)
         {
             activePedal->Reset (currentSR, currentBlockSize);
@@ -500,7 +340,7 @@ void NAMStationAudioProcessor::prepareToPlay (double sampleRate, int samplesPerB
 
     dcR = static_cast<float> (std::exp (-2.0 * juce::MathConstants<double>::pi * 12.0 / currentSR));
     dcX1L = dcY1L = dcX1R = dcY1R = 0.0f;
-    ngEnv = 0.0f; ngGain = 1.0f; ngHoldCnt = 0;
+    ngEnv = 0.0f; ngGain = 1.0f; ngHoldCnt = 0; ngIsOpen = true;
 }
 
 void NAMStationAudioProcessor::releaseResources()
@@ -611,6 +451,7 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
 
     const float inLin       = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("input")->load());
     const float ngKnob      = apvts.getRawParameterValue ("ng")->load();
+    const bool pedalOn      = apvts.getRawParameterValue ("pedalOn")->load() > 0.5f;
     const float pedalLvlLin = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("pedalLvl")->load());
     const float gainLin     = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("gain")->load());
     const float outLin      = juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("output")->load());
@@ -669,13 +510,19 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     const float* inL = (numInCh >= 1) ? buffer.getReadPointer (0) : nullptr;
     const float* inR = (numInCh >= 2) ? buffer.getReadPointer (1) : nullptr;
 
+    // ---- Smooth Guitar Noise Gate with 6 dB Dual-Threshold Hysteresis ----
     float peakIn = 0.0f;
-    const float ngThreshLin = (ngKnob <= 0.5f) ? 0.0f : juce::Decibels::decibelsToGain (-90.0f + ngKnob * 0.72f);
-    const float ngAtt = std::exp (-1.0f / static_cast<float> (0.0005 * currentSR));
-    const float ngRel = std::exp (-1.0f / static_cast<float> (0.045 * currentSR));
-    const int ngHoldLen = static_cast<int> (0.012 * currentSR);
-    const float ngEnvRel = std::exp (-1.0f / static_cast<float> (0.025 * currentSR));
-    bool gateOpen = true;
+    const bool ngActive = (ngKnob > 0.5f);
+    const float openThreshDb  = -82.0f + ngKnob * 0.58f;      // -82 dB .. -24 dB
+    const float closeThreshDb = openThreshDb - 6.0f;          // 6 dB hysteresis stops chattering
+    const float openLin  = juce::Decibels::decibelsToGain (openThreshDb);
+    const float closeLin = juce::Decibels::decibelsToGain (closeThreshDb);
+
+    const float envAtt    = std::exp (-1.0f / static_cast<float> (0.0010 * currentSR)); // 1.0 ms
+    const float envRel    = std::exp (-1.0f / static_cast<float> (0.0800 * currentSR)); // 80 ms
+    const float gainAtt   = std::exp (-1.0f / static_cast<float> (0.0015 * currentSR)); // 1.5 ms
+    const float gainRel   = std::exp (-1.0f / static_cast<float> (0.1200 * currentSR)); // 120 ms
+    const int   ngHoldLen = static_cast<int> (0.055 * currentSR);                       // 55 ms
 
     for (int n = 0; n < numSamples; ++n)
     {
@@ -685,34 +532,50 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         const float absX = std::abs (x);
         if (absX > peakIn) peakIn = absX;
 
-        if (ngKnob > 0.5f)
+        if (ngActive)
         {
-            if (absX > ngEnv) ngEnv = ngAtt * ngEnv + (1.0f - ngAtt) * absX;
-            else              ngEnv = ngEnvRel * ngEnv + (1.0f - ngEnvRel) * absX;
+            if (absX > ngEnv) ngEnv = envAtt * ngEnv + (1.0f - envAtt) * absX;
+            else              ngEnv = envRel * ngEnv + (1.0f - envRel) * absX;
 
-            float target = 0.0f;
-            if (ngEnv >= ngThreshLin) { target = 1.0f; ngHoldCnt = ngHoldLen; gateOpen = true; }
-            else if (ngHoldCnt > 0)   { --ngHoldCnt; target = 1.0f; gateOpen = true; }
-            else                      { target = 0.0f; gateOpen = false; }
+            if (ngEnv >= openLin)
+            {
+                ngIsOpen = true;
+                ngHoldCnt = ngHoldLen;
+            }
+            else if (ngIsOpen)
+            {
+                if (ngEnv >= closeLin)
+                    ngHoldCnt = ngHoldLen;
+                else if (ngHoldCnt > 0)
+                    --ngHoldCnt;
+                else
+                    ngIsOpen = false;
+            }
 
-            if (target > ngGain) ngGain = ngAtt * ngGain + (1.0f - ngAtt) * target;
-            else                 ngGain = ngRel * ngGain + (1.0f - ngRel) * target;
+            const float target = ngIsOpen ? 1.0f : 0.0f;
+            if (target > ngGain) ngGain = gainAtt * ngGain + (1.0f - gainAtt) * target;
+            else                 ngGain = gainRel * ngGain + (1.0f - gainRel) * target;
+
             x *= ngGain;
         }
         else
         {
+            ngEnv = 0.0f;
             ngGain = 1.0f;
-            gateOpen = true;
+            ngHoldCnt = 0;
+            ngIsOpen = true;
         }
 
         scratchIn[static_cast<size_t> (n)] = static_cast<NAM_SAMPLE> (x);
     }
 
     meterIn.store (peakIn);
-    meterGateOpen.store (gateOpen);
+    meterGateOpen.store (ngIsOpen);
 
-    // ---- Pre-Amp Boost / OD / Distortion Pedal NAM Slot ----
+    // ---- Pre-Amp Boost / OD / Distortion Pedal NAM Slot (with Pedal On toggle + capped makeup) ----
     bool usedPedal = false;
+    float pMakeup = 1.0f;
+    if (pedalOn)
     {
         std::unique_lock<std::mutex> pLock (pedalMutex, std::try_to_lock);
         if (pLock.owns_lock() && activePedal != nullptr)
@@ -720,6 +583,7 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
             NAM_SAMPLE* pIn[1]  = { scratchIn.data() };
             NAM_SAMPLE* pOut[1] = { pedalOut.data() };
             activePedal->process (pIn, pOut, numSamples);
+            pMakeup = pedalMakeupLin;
             usedPedal = true;
         }
     }
@@ -727,12 +591,12 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     for (int n = 0; n < numSamples; ++n)
     {
         const size_t i = static_cast<size_t> (n);
-        const float pre = usedPedal ? (static_cast<float> (pedalOut[i]) * pedalLvlLin)
+        const float pre = usedPedal ? (static_cast<float> (pedalOut[i]) * pMakeup * pedalLvlLin)
                                     : static_cast<float> (scratchIn[i]);
         scratchIn[i] = static_cast<NAM_SAMPLE> (pre * gainLin);
     }
 
-    // ---- Single Active NAM Amp Head Processing (with Auto-Norm loudness makeup) ----
+    // ---- Single Active NAM Amp Head Processing (with Auto-Norm -12 dB makeup) ----
     bool hasModel = false;
     float makeup = 1.0f;
     {
@@ -797,20 +661,23 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     }
 
     // ---- Built-in / External L & R WAV IR Convolution ----
-    if (irLoadedL.load())
+    const bool hasIrL = irLoadedL.load();
+    const bool hasIrR = irLoadedR.load();
+
+    if (hasIrL)
     {
         juce::dsp::AudioBlock<float> blkL (&wL, 1, static_cast<size_t> (numSamples));
         juce::dsp::ProcessContextReplacing<float> ctxL (blkL);
         cabConvL.process (ctxL);
     }
-    if (irLoadedR.load())
+    if (hasIrR)
     {
         juce::dsp::AudioBlock<float> blkR (&wR, 1, static_cast<size_t> (numSamples));
         juce::dsp::ProcessContextReplacing<float> ctxR (blkR);
         cabConvR.process (ctxR);
     }
 
-    // ---- IR Phase Alignment, Mix, Post-Cab EQ, DC Blocker, Pan & Output ----
+    // ---- IR Phase Alignment, Smart Mix (ZERO raw DI bleed!), Post-Cab EQ, DC Blocker, Pan & Output ----
     float* outL = buffer.getWritePointer (0);
     float* outR = (numOutCh >= 2) ? buffer.getWritePointer (1) : nullptr;
     float peakL = 0.0f, peakR = 0.0f;
@@ -829,7 +696,7 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
         float sL = wL[n] * irVolL;
         float rIn = wR[n];
 
-        if (phLen > 8)
+        if (hasIrR && phLen > 8)
         {
             irPhaseBuf[irPhasePos] = rIn;
             if (phDelaySamps > 0.01f)
@@ -844,18 +711,33 @@ void NAMStationAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
             if (++irPhasePos >= phLen) irPhasePos = 0;
         }
 
-        float sR = rIn * irVolR * (irPhaseR ? -1.0f : 1.0f);
+        float sR = rIn * irVolR * ((hasIrR && irPhaseR) ? -1.0f : 1.0f);
 
-        if (! isStereo)
+        if (hasIrL && hasIrR)
         {
-            const float m = sL * irMixL + sR * irMixR;
-            sL = m; sR = m;
+            // Both IRs active: blend/stereo with IR Mix
+            if (! isStereo)
+            {
+                const float m = sL * irMixL + sR * irMixR;
+                sL = m; sR = m;
+            }
+            else
+            {
+                sL *= (irMixL * 2.0f);
+                sR *= (irMixR * 2.0f);
+            }
         }
-        else
+        else if (hasIrL && ! hasIrR)
         {
-            sL *= (irMixL * 2.0f);
-            sR *= (irMixR * 2.0f);
+            // CRITICAL FIX: Only IR L is loaded -> route 100% IR L (ZERO raw DI bleed!)
+            sR = sL;
         }
+        else if (! hasIrL && hasIrR)
+        {
+            // Only IR R is loaded -> route 100% IR R (ZERO raw DI bleed!)
+            sL = sR;
+        }
+        // Else both Off -> pure amp head DI (for external IR loaders in Reaper)
 
         if (postEqOn)
         {
@@ -893,7 +775,6 @@ void NAMStationAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     xml->setAttribute ("ampIndex", ampIndex);
     xml->setAttribute ("varIndex", varIndex);
-    xml->setAttribute ("presetIndex", presetIndex);
     xml->setAttribute ("pedalIndex", pedalIndex);
     xml->setAttribute ("usingExternalNam", usingExternalNam.load());
     xml->setAttribute ("externalNamPath", externalNamPath);
@@ -914,7 +795,6 @@ void NAMStationAudioProcessor::setStateInformation (const void* data, int sizeIn
         apvts.replaceState (juce::ValueTree::fromXml (*xmlState));
         ampIndex = xmlState->getIntAttribute ("ampIndex", 0);
         varIndex = xmlState->getIntAttribute ("varIndex", 0);
-        presetIndex = xmlState->getIntAttribute ("presetIndex", 0);
         pedalIndex = xmlState->getIntAttribute ("pedalIndex", 0);
 
         const bool useExt = xmlState->getBoolAttribute ("usingExternalNam", false);

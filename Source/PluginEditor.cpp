@@ -29,31 +29,30 @@ NAMStationAudioProcessorEditor::NAMStationAudioProcessorEditor (NAMStationAudioP
 {
     setSize (1060, 740);
 
-    // ---- Amp / Variation / Preset / Pedal arrow selectors ----
+    // ---- Amp / Variation / Pedal arrow selectors ----
     for (auto* b : { &ampPrevBtn, &ampNextBtn, &varPrevBtn, &varNextBtn,
-                     &presetPrevBtn, &presetNextBtn, &pedalPrevBtn, &pedalNextBtn })
+                     &pedalPrevBtn, &pedalNextBtn })
     {
         styleArrowBtn (*b);
         addAndMakeVisible (*b);
     }
 
-    styleValueLabel (ampNameLbl,    juce::Colour (0xffffb84d));
-    styleValueLabel (varNameLbl,    juce::Colour (0xffe6edf3));
-    styleValueLabel (presetNameLbl, juce::Colour (0xff7ee787));
-    styleValueLabel (pedalNameLbl,  juce::Colour (0xffff8b66));
+    styleValueLabel (ampNameLbl,   juce::Colour (0xffffb84d));
+    styleValueLabel (varNameLbl,   juce::Colour (0xffe6edf3));
+    styleValueLabel (pedalNameLbl, juce::Colour (0xffff8b66));
     addAndMakeVisible (ampNameLbl);
     addAndMakeVisible (varNameLbl);
-    addAndMakeVisible (presetNameLbl);
     addAndMakeVisible (pedalNameLbl);
 
-    ampPrevBtn.onClick    = [this] { processor.stepAmp (-1);       updateSelectionLabels(); };
-    ampNextBtn.onClick    = [this] { processor.stepAmp (+1);       updateSelectionLabels(); };
-    varPrevBtn.onClick    = [this] { processor.stepVariation (-1); updateSelectionLabels(); };
-    varNextBtn.onClick    = [this] { processor.stepVariation (+1); updateSelectionLabels(); };
-    presetPrevBtn.onClick = [this] { processor.stepPreset (-1);    updateSelectionLabels(); };
-    presetNextBtn.onClick = [this] { processor.stepPreset (+1);    updateSelectionLabels(); };
-    pedalPrevBtn.onClick  = [this] { processor.stepPedal (-1);     updateSelectionLabels(); };
-    pedalNextBtn.onClick  = [this] { processor.stepPedal (+1);     updateSelectionLabels(); };
+    addAndMakeVisible (pedalOnBtn);
+    pedalOnBtn.setColour (juce::ToggleButton::textColourId, juce::Colours::white);
+
+    ampPrevBtn.onClick   = [this] { processor.stepAmp (-1);       updateSelectionLabels(); };
+    ampNextBtn.onClick   = [this] { processor.stepAmp (+1);       updateSelectionLabels(); };
+    varPrevBtn.onClick   = [this] { processor.stepVariation (-1); updateSelectionLabels(); };
+    varNextBtn.onClick   = [this] { processor.stepVariation (+1); updateSelectionLabels(); };
+    pedalPrevBtn.onClick = [this] { processor.stepPedal (-1);     updateSelectionLabels(); };
+    pedalNextBtn.onClick = [this] { processor.stepPedal (+1);     updateSelectionLabels(); };
 
     modelStatusLbl.setFont (juce::Font (11.5f));
     modelStatusLbl.setColour (juce::Label::textColourId, juce::Colour (0xff9aa6b2));
@@ -135,7 +134,7 @@ NAMStationAudioProcessorEditor::NAMStationAudioProcessorEditor (NAMStationAudioP
 
     irBoxL.onChange = [this]
     {
-        const int idx = irBoxL.getSelectedId() - 1; // 0 = Off, 1..N = embedded IR
+        const int idx = irBoxL.getSelectedId() - 1;
         if (idx >= 0)
         {
             processor.selectEmbeddedIrLeft (idx);
@@ -190,10 +189,11 @@ NAMStationAudioProcessorEditor::NAMStationAudioProcessorEditor (NAMStationAudioP
     };
     clearIrRBtn.onClick = [this] { processor.clearIrRight(); updateIrUi(); };
 
-    // ---- APVTS Attachments (29 parameters, exact 1:1 with PluginProcessor.cpp) ----
+    // ---- APVTS Attachments (30 parameters, exact 1:1 with PluginProcessor.cpp) ----
     auto& a = processor.apvts;
     inputAtt    = std::make_unique<SliderAtt> (a, "input",    inputSlider);
     ngAtt       = std::make_unique<SliderAtt> (a, "ng",       ngSlider);
+    pedalOnAtt  = std::make_unique<ButtonAtt> (a, "pedalOn",  pedalOnBtn);
     pedalLvlAtt = std::make_unique<SliderAtt> (a, "pedalLvl", pedalLvlSlider);
     gainAtt     = std::make_unique<SliderAtt> (a, "gain",     gainSlider);
     outputAtt   = std::make_unique<SliderAtt> (a, "output",   outputSlider);
@@ -274,14 +274,12 @@ void NAMStationAudioProcessorEditor::updateSelectionLabels()
                         + "  " + processor.getCurrentAmpName(), juce::dontSendNotification);
     varNameLbl.setText ("  " + juce::String (processor.getVarIndex() + 1) + "/" + juce::String (processor.getVariationCount())
                         + "  " + processor.getCurrentVarLabel(), juce::dontSendNotification);
-    presetNameLbl.setText ("  " + juce::String (processor.getPresetIndex() + 1) + "/" + juce::String (processor.getPresetCount())
-                           + "  " + processor.getCurrentPresetName(), juce::dontSendNotification);
-    pedalNameLbl.setText ("  " + juce::String (processor.getPedalIndex()) + "/" + juce::String (processor.getPedalCount())
+    pedalNameLbl.setText ("  " + juce::String (processor.getPedalIndex() + 1) + "/" + juce::String (processor.getPedalCount())
                           + "  " + processor.getCurrentPedalName(), juce::dontSendNotification);
 
     extNamStatus.setText (processor.isUsingExternalNam()
                               ? ("EXT: " + processor.getExternalNamName())
-                              : "Embedded Head Active",
+                              : "Embedded",
                           juce::dontSendNotification);
     modelStatusLbl.setText (processor.getStatusText(), juce::dontSendNotification);
 }
@@ -303,7 +301,7 @@ void NAMStationAudioProcessorEditor::updateIrUi()
 
     const int mixR = static_cast<int> (std::round (irMixSlider.getValue()));
     const int mixL = 100 - mixR;
-    irMixLbl.setText ("IR MIX  L " + juce::String (mixL) + "% / R " + juce::String (mixR) + "%",
+    irMixLbl.setText ("IR MIX  L " + juce::String (mixL) + "% / R " + juce::String (mixR) + "%  (Active when both L & R loaded)",
                       juce::dontSendNotification);
 }
 
@@ -329,10 +327,10 @@ void NAMStationAudioProcessorEditor::paint (juce::Graphics& g)
     g.fillRect (0, 0, getWidth(), 54);
     g.setColour (juce::Colour (0xffffb84d));
     g.setFont (juce::Font (22.0f, juce::Font::bold));
-    g.drawText ("NAMStation v4", 18, 6, 200, 26, juce::Justification::centredLeft);
+    g.drawText ("NAMStation v4.1", 18, 6, 220, 26, juce::Justification::centredLeft);
     g.setColour (juce::Colour (0xff8c96a6));
     g.setFont (juce::Font (11.0f));
-    g.drawText ("17 Pure Heads  |  26 Pedals  |  28 Cabinet IRs  |  5-Band + Post-Cab EQ", 18, 30, 520, 18, juce::Justification::centredLeft);
+    g.drawText ("17 Pure Heads  |  26 Pedals  |  28 Cabinet IRs  |  Clean Single-IR Routing  |  Hysteresis Gate", 18, 30, 580, 18, juce::Justification::centredLeft);
 
     // Live meters
     auto drawMeter = [&] (int x, const char* lbl, float val)
@@ -371,7 +369,7 @@ void NAMStationAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawText (title, x + 12, y + 6, w - 24, 16, juce::Justification::centredLeft);
     };
 
-    panel (14,  62,  1032, 132, "AMP HEAD & PRE-AMP PEDAL SLOT (ARROWS < / >)");
+    panel (14,  62,  1032, 132, "AMP HEAD & PRE-AMP PEDAL SLOT");
     panel (14,  202, 1032, 108, "SIGNAL CHAIN CONTROLS (ALL SLIDERS)");
     panel (14,  318, 430,  214, "5-BAND MESA MARK GRAPHIC EQ");
     panel (456, 318, 590,  214, "POST-CAB EQ (HPF / LPF / 2-BAND PARAMETRIC)");
@@ -380,7 +378,7 @@ void NAMStationAudioProcessorEditor::paint (juce::Graphics& g)
 
 void NAMStationAudioProcessorEditor::resized()
 {
-    // ---- Panel 1: Amp / Variation / Preset / External .nam / Pedal ----
+    // ---- Panel 1: Amp / Variation / External .nam / Pedal (On/Off + < / > + Level) ----
     ampPrevBtn.setBounds (28, 88, 30, 26);
     ampNameLbl.setBounds (62, 88, 260, 26);
     ampNextBtn.setBounds (326, 88, 30, 26);
@@ -393,15 +391,12 @@ void NAMStationAudioProcessorEditor::resized()
     clearNamBtn.setBounds (886, 88, 58, 26);
     extNamStatus.setBounds (950, 88, 88, 26);
 
-    presetPrevBtn.setBounds (28, 122, 30, 26);
-    presetNameLbl.setBounds (62, 122, 356, 26);
-    presetNextBtn.setBounds (422, 122, 30, 26);
-
-    pedalPrevBtn.setBounds (470, 122, 30, 26);
-    pedalNameLbl.setBounds (504, 122, 268, 26);
-    pedalNextBtn.setBounds (776, 122, 30, 26);
-    pedalLvlLbl.setBounds (820, 114, 120, 14);
-    pedalLvlSlider.setBounds (820, 128, 214, 22);
+    pedalOnBtn.setBounds   (28,  124, 92,  26);
+    pedalPrevBtn.setBounds (126, 124, 30,  26);
+    pedalNameLbl.setBounds (160, 124, 420, 26);
+    pedalNextBtn.setBounds (584, 124, 30,  26);
+    pedalLvlLbl.setBounds  (634, 114, 180, 14);
+    pedalLvlSlider.setBounds (634, 128, 400, 22);
 
     modelStatusLbl.setBounds (28, 158, 1004, 22);
 

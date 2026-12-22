@@ -10,22 +10,6 @@
 #include <mutex>
 #include <vector>
 
-struct AmpPreset
-{
-    const char* name;
-    int varIndex;
-    int pedalIndex;   // 0 = Off (Bypass), 1..N = getAllPedalEntries()[idx-1]
-    float pedalLvlDb;
-    float gainDb;
-    float ng;
-    float eq80;
-    float eq240;
-    float eq750;
-    float eq2200;
-    float eq6600;
-    bool eqOn;
-};
-
 struct FastBiquad
 {
     double b0 = 1.0, b1 = 0.0, b2 = 0.0;
@@ -139,7 +123,7 @@ public:
     void stepAmp (int delta);
     void stepVariation (int delta);
 
-    // Pre-Amp Boost / OD / Distortion Pedal slot (0 = Off/Bypass, 1..N = embedded pedals)
+    // Pre-Amp Boost / OD / Distortion Pedal slot (1..N embedded pedals + Pedal On/Off toggle)
     void selectPedal (int newPedalIndex);
     void stepPedal (int delta);
     int getPedalIndex() const noexcept { return pedalIndex; }
@@ -154,14 +138,6 @@ public:
 
     int getAmpIndex() const noexcept { return ampIndex; }
     int getVarIndex() const noexcept { return varIndex; }
-
-    // Per-amp iconic Thrash presets
-    void applyPreset (int newPresetIndex);
-    void stepPreset (int delta);
-    int getPresetIndex() const noexcept { return presetIndex; }
-    int getPresetCount() const;
-    juce::String getCurrentPresetName() const;
-    static std::vector<AmpPreset> getPresetsForAmp (int ampIdx);
 
     int getVariationCount() const;
     juce::String getCurrentAmpName() const;
@@ -192,9 +168,9 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
-    static float computeLoudnessMakeupLin (const juce::String& jsonText) noexcept;
-    std::unique_ptr<nam::DSP> loadNamFromFile (const juce::File& file, float& outMakeupLin);
-    std::unique_ptr<nam::DSP> loadEmbeddedBytes (const char* data, int size, const juce::String& cacheName, float& outMakeupLin);
+    static float computeLoudnessMakeupLin (const juce::String& jsonText, double targetDb, double minDb, double maxDb) noexcept;
+    std::unique_ptr<nam::DSP> loadNamFromFile (const juce::File& file, float& outMakeupLin, double targetDb, double minDb, double maxDb);
+    std::unique_ptr<nam::DSP> loadEmbeddedBytes (const char* data, int size, const juce::String& cacheName, float& outMakeupLin, double targetDb, double minDb, double maxDb);
 
     double currentSR = 48000.0;
     int currentBlockSize = 512;
@@ -209,11 +185,11 @@ private:
     std::mutex pedalMutex;
     std::unique_ptr<nam::DSP> activePedal;
     std::vector<NAM_SAMPLE> pedalOut;
-    int pedalIndex = 0; // 0 = Bypass
+    float pedalMakeupLin = 1.0f;
+    int pedalIndex = 0; // 0 = first pedal (selected when Pedal On toggled), wait: 1..N is clean; 0 = none
 
     int ampIndex = 0;   // Default: Mesa Boogie Mark IIC+
     int varIndex = 0;
-    int presetIndex = 0;
     std::atomic<bool> usingExternalNam { false };
     juce::String externalNamPath;
     juce::String externalNamName { "None (Using Embedded)" };
@@ -244,9 +220,10 @@ private:
     FastBiquad hpfL, hpfR, lpfL, lpfR;
     FastBiquad bell1L, bell1R, bell2L, bell2R;
 
-    // Noise Gate
+    // Noise Gate with hysteresis
     float ngEnv = 0.0f, ngGain = 1.0f;
     int ngHoldCnt = 0;
+    bool ngIsOpen = true;
 
     // DC Blocker
     float dcX1L = 0.0f, dcY1L = 0.0f;
