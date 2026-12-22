@@ -308,16 +308,19 @@ void NAMStationAudioProcessor::prepareToPlay (double sampleRate, int samplesPerB
             activeModel->prewarm();
         }
     }
+    bool needPedalLoad = false;
     {
         std::lock_guard<std::mutex> lock (pedalMutex);
         if (activePedal == nullptr)
-            selectPedal (pedalIndex);
-        if (activePedal != nullptr)
+            needPedalLoad = true;
+        else
         {
             activePedal->Reset (currentSR, currentBlockSize);
             activePedal->prewarm();
         }
     }
+    if (needPedalLoad)
+        selectPedal (pedalIndex);
 
     juce::dsp::ProcessSpec monoSpec;
     monoSpec.sampleRate = currentSR;
