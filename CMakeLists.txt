@@ -151,40 +151,6 @@ juce_add_binary_data(NAMStationPedals
         Pedals/Pedal_26_HM2_Boss_HM_2_Lo_6_Hi_6_Gain_10.nam
 )
 
-juce_add_binary_data(NAMStationIRs
-    NAMESPACE IrData
-    HEADER_NAME IrData.h
-    SOURCES
-        IRs/IR_01_MesaOS_SM57.wav
-        IRs/IR_02_MesaOS_SM58.wav
-        IRs/IR_03_MesaOS_KSM313.wav
-        IRs/IR_04_MesaTrad_UL_00.wav
-        IRs/IR_05_MesaTrad_UL_05.wav
-        IRs/IR_06_MesaTrad_LL_OA30.wav
-        IRs/IR_07_MesaTrad_UR_10.wav
-        IRs/IR_08_EVH_UL_10.wav
-        IRs/IR_09_EVH_LL_10.wav
-        IRs/IR_10_EVH_UR_15.wav
-        IRs/IR_11_EVH_UL_OA30.wav
-        IRs/IR_12_ENGL_SM7_SM57.wav
-        IRs/IR_13_ENGL_SM7_MD421.wav
-        IRs/IR_14_ENGL_MD421.wav
-        IRs/IR_15_ENGL_Dark.wav
-        IRs/IR_16_ENGL_Telefunken.wav
-        IRs/IR_17_M1960_G12M_57A.wav
-        IRs/IR_18_M1960_G12M_57C.wav
-        IRs/IR_19_M1960_G12M_906A.wav
-        IRs/IR_20_M1960_G12M_906C.wav
-        IRs/IR_21_M1960_G1265.wav
-        IRs/IR_22_JC120_C414_Cap.wav
-        IRs/IR_23_JC120_C414_Mid.wav
-        IRs/IR_24_JC120_C636_Cap.wav
-        IRs/IR_25_JC120_C636_Far.wav
-        IRs/IR_26_Twin_Balanced.wav
-        IRs/IR_27_Twin_Clean.wav
-        IRs/IR_28_Twin_Mids.wav
-)
-
 juce_add_plugin(NAMStation
     COMPANY_NAME "NAMStation"
     IS_SYNTH FALSE
@@ -207,6 +173,9 @@ target_sources(NAMStation PRIVATE
     Source/PluginEditor.h
     Source/PluginEditor.cpp
     Source/NamCatalog.h
+    Source/IrData.h
+    Source/IrData1.cpp
+    Source/IrData2.cpp
 )
 
 target_compile_definitions(NAMStation PUBLIC
@@ -220,7 +189,6 @@ target_link_libraries(NAMStation PRIVATE
     NAMStationAmpsA
     NAMStationAmpsB
     NAMStationPedals
-    NAMStationIRs
     NAMCoreStatic
     juce::juce_audio_utils
     juce::juce_dsp
